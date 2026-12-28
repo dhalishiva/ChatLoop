@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101015" />
+    <title>ChatLoop — Chat video studio</title>
+    <meta
+      name="description"
+      content="Create animated chat videos with a live phone preview. Write a conversation or import a story and download a vertical MP4. Runs in your browser."
+    />
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="frame top">
+        <div class="wordmark"><img src="/mark.svg" width="37" height="37" alt="" />ChatLoop</div>
+        <a class="kriosity" href="https://kriosity.in" target="_blank" rel="noopener">by Kriosity</a>
+        <div class="spacer"></div>
+        <small id="save"></small>
+        <button id="templates" aria-label="AI template" title="AI template">
+          <i data-lucide="file-text"></i><span>AI template</span>
+        </button>
+        <button id="import" aria-label="Import JSON" title="Import JSON">
+          <i data-lucide="upload"></i><span>Import<span class="wide"> JSON</span></span>
+        </button>
+        <button id="export" class="primary">
+          <i data-lucide="download"></i><span>Export<span class="wide"> video</span></span>
+        </button>
+      </div>
+    </header>
+    <main class="frame">
+      <section class="studio panel">
+        <nav aria-label="Editor">
+          <button data-tab="story" class="selected">
+            <i data-lucide="messages-square"></i>Conversation</button
+          ><button data-tab="people"><i data-lucide="users"></i>People</button
+          ><button data-tab="playback"><i data-lucide="sliders-horizontal"></i>Playback</button>
+        </nav>
+        <div id="editor"></div>
+      </section>
+      <section class="preview panel" id="preview">
+        <div class="prevhead">
+          <h2>Preview</h2>
+          <span class="resolution">9:16 <b>·</b> 1080p</span>
+          <div class="spacer"></div>
+          <button class="bare" id="expand" aria-label="Expand preview" title="Expand preview">
+            <i data-lucide="maximize-2"></i>
+          </button>
+        </div>
+        <div id="stage">
+          <canvas
+            width="1080"
+            height="1920"
+            id="screen"
+            role="img"
+            aria-label="Animated chat preview"
+          ></canvas>
+        </div>
+        <div class="player">
+          <button class="play" id="play" title="Play or pause (Space)" aria-label="Play"></button
+          ><span id="position"></span
+          ><input
+            id="seek"
+            type="range"
+            aria-label="Preview position"
+            min="0"
+            step="0.01"
+            value="0"
+          /><span id="duration"></span><button id="sound" class="bare"></button
+          ><select id="speed" aria-label="Video speed">
+            <option value="0.5">0.5×</option>
+            <option value="0.75">0.75×</option>
+            <option value="1">1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
+        </div>
+      </section>
+    </main>
+    <div id="notice" role="status"></div>
+    <dialog id="dialog"><div id="dialogInner"></div></dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

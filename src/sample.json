@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "platform": "teams",
+  "chat": {"type": "group", "name": "Production Support"},
+  "people": {
+    "sara": {"name": "Sara", "role": "Manager"},
+    "naman": {"name": "Naman", "role": "SRE"},
+    "me": {"name": "Steve", "role": "Engineer"}
+  },
+  "messages": [
+    {"time": "09:15", "from": "sara", "text": "Good morning! ☀️"},
+    {"time": "09:16", "from": "naman", "text": "Morning"},
+    {"time": "09:18", "from": "sara", "text": "Steve, are you free this weekend?"},
+    {"time": "09:19", "from": "me", "draft": "Depends who's asking.", "text": "Is this about the release?"},
+    {"time": "09:19", "from": "sara", "text": "Just need someone on standby."},
+    {"time": "09:20", "from": "me", "text": "Is it paid?"},
+    {"time": "09:21", "from": "sara", "text": "No, it's voluntary."},
+    {"time": "09:21", "from": "me", "pauseMs": 1200, "text": "Oh good. I was worried I had to do it.", "reactions": [
+      {"by": "naman", "emoji": "😂", "afterMs": 700}
+    ]}
+  ]
+}
