@@ -30,6 +30,8 @@ import {
   ChevronDown,
 } from 'lucide'
 import sample from './sample.json'
+import aiSample from './ai-sample.json'
+import { isAI, aiStory, formats, videoSize } from './model.js'
 import {
   platforms,
   colors,
@@ -103,26 +105,35 @@ let story = structuredClone(sample),
   timeout,
   busy = false,
   downloadUrl,
-  lastStory
+  lastStory,
+  alternate
 const photos = new Map()
 const editor = $('#editor'),
   dialog = $('#dialog'),
   screen = $('#screen')
+function checkDraft(candidate) {
+  // Partly edited drafts may contain empty fields. Check their shape before reuse.
+  let copy = structuredClone(candidate)
+  copy.chat.name ||= 'Chat'
+  for (const p of Object.values(copy.people)) p.name ||= 'Person'
+  for (const m of copy.messages) {
+    m.text ||= '…'
+    m.time = '09:00'
+  }
+  if (!copy.messages.some((m) => m.from === 'me')) copy.messages[0].from = 'me'
+  validate(copy)
+}
 try {
   const saved = JSON.parse(localStorage.getItem(key))
   if (saved?.story) {
-    // Partly edited drafts may contain empty fields. Check their shape before reuse.
-    let copy = structuredClone(saved.story)
-    copy.chat.name ||= 'Chat'
-    for (const p of Object.values(copy.people)) p.name ||= 'Person'
-    for (const m of copy.messages) {
-      m.text ||= '…'
-      m.time = '09:00'
-    }
-    if (!copy.messages.some((m) => m.from === 'me')) copy.messages[0].from = 'me'
-    validate(copy)
+    checkDraft(saved.story)
     story = saved.story
     settings = { ...defaults, ...saved.settings }
+    if (!Object.hasOwn(formats, settings.format)) settings.format = defaults.format
+    if (saved.alternate) {
+      checkDraft(saved.alternate)
+      if (isAI(saved.alternate.platform) !== isAI(story.platform)) alternate = saved.alternate
+    }
   }
 } catch {}
 function notify(text) {
@@ -133,7 +144,7 @@ function notify(text) {
 function save() {
   clearTimeout(saveId)
   try {
-    localStorage.setItem(key, JSON.stringify({ story, settings }))
+    localStorage.setItem(key, JSON.stringify({ story, settings, alternate }))
     $('#save').innerHTML = icon('check-check') + ' Saved on device'
   } catch {
     $('#save').textContent = 'Storage full · download JSON'
@@ -149,6 +160,23 @@ function hydrate() {
     photos.set(person.photo, img)
   }
 }
+function pixels() {
+  const { width, height } = videoSize(settings)
+  return width + ' × ' + height
+}
+function wireSize(select) {
+  select.innerHTML = Object.entries(formats)
+    .map(([id, f]) => `<option value="${id}">${f.label} · ${f.width} × ${f.height}</option>`)
+    .join('')
+  select.value = settings.format
+  select.onchange = () => {
+    const resume = playing
+    settings.format = select.value
+    refresh()
+    if (resume) play()
+  }
+}
+wireSize($('#format'))
 function paint() {
   render?.(pos)
   $('#seek').max = plan.duration
@@ -160,12 +188,21 @@ function paint() {
 function refresh(index) {
   pause()
   hydrate()
+  const { width, height } = videoSize(settings)
+  if (screen.width !== width || screen.height !== height) {
+    screen.width = width
+    screen.height = height
+  }
+  screen.style.aspectRatio = width + '/' + height
+  screen.style.width = 'min(100cqw, ' + (100 * width) / height + 'cqh)'
+  $('#format').value = settings.format
+  if ($('#videoSize')) $('#videoSize').value = settings.format
   plan = timeline(story, settings)
   audioTrack = null
   render = createRenderer(screen, story, settings, plan, photos)
   if (index !== undefined) {
     untouched = true
-    pos = Math.min(plan.duration, (plan.items[index]?.at ?? 0) + 0.65 / settings.speed)
+    pos = Math.min(plan.duration, (plan.items[index]?.complete ?? 0) + 0.65 / settings.speed)
   } else pos = Math.min(pos, plan.duration)
   $('#speed').value = settings.speed
   const sound = $('#sound')
@@ -179,6 +216,15 @@ function refresh(index) {
 }
 function poster() {
   refresh()
+  if (isAI(story.platform)) {
+    const reply = plan.items.find((i) => !i.self)
+    if (reply) {
+      const shown = screen.height > screen.width ? plan.items.filter((i) => !i.self)[1] || reply : reply
+      pos = Math.min(plan.duration, shown.complete + 0.36 / settings.speed)
+      paint()
+      return
+    }
+  }
   const first = plan.items.find((i) => i.self)
   pos = first ? Math.max(0, first.at - 0.19 / settings.speed) : Math.min(plan.duration, 4)
   paint()
@@ -376,8 +422,12 @@ function conversation() {
         `<button data-platform="${id}" aria-pressed="${id === story.platform}" class="${id === story.platform ? 'on' : ''}">${logo(id)}${label}</button>`,
     )
     .join('')}</div></div>
- <div class="chatmeta"><label>Chat type<select id="type"><option value="group">Group chat</option><option value="direct">Direct chat</option></select></label>
- <label>${story.chat.type === 'group' ? 'Group name' : 'Person name'}<input id="name" maxlength="60" value="${html(story.chat.name)}"></label></div></div>
+ ${
+   isAI(story.platform)
+     ? `<div class="ai-info">${logo(story.platform)}<div><h3>Me &amp; ${platforms[story.platform]}</h3><small>Write both sides. Your prompts type on screen and replies stream in.</small></div></div>`
+     : ` <div class="chatmeta"><label>Chat type<select id="type"><option value="group">Group chat</option><option value="direct">Direct chat</option></select></label>
+ <label>${story.chat.type === 'group' ? 'Group name' : 'Person name'}<input id="name" maxlength="60" value="${html(story.chat.name)}"></label></div>`
+ }</div>
  <div class="row msghead"><h2>Messages</h2><span class="count"></span><div class="spacer"></div><button class="bare" id="tools">Story tools ${icon('chevron-down')}</button></div>
  <div class="messages"></div><div class="footer"><button id="add" class="add">${icon('plus')}Add message</button><button class="mobile" id="watch">${icon('clapperboard')} Preview</button></div>`
   rows()
@@ -385,41 +435,52 @@ function conversation() {
   $$('.platforms button').forEach(
     (b) =>
       (b.onclick = () => {
-        story.platform = b.dataset.platform
-        for (const el of $$('.platforms button')) {
-          el.classList.toggle('on', el === b)
-          el.setAttribute('aria-pressed', el === b)
+        const platform = b.dataset.platform
+        if (story.platform === platform) return
+        const ai = isAI(platform)
+        if (ai !== isAI(story.platform)) {
+          const current = story
+          story = alternate || structuredClone(ai ? aiSample : sample)
+          alternate = current
+          lastStory = undefined
         }
-        refresh()
+        if (ai) story = aiStory(platform, story)
+        else story.platform = platform
+        tabs()
+        untouched = true
+        poster()
+        save()
       }),
   )
-  $('#name').oninput = (e) => {
-    story.chat.name = e.target.value
-    if (story.chat.type === 'direct') {
-      const id = other()
-      story.people[id].name = e.target.value.slice(0, 32)
-      rows()
-    }
-    refresh()
-  }
-  if (story.chat.type === 'direct') $('#name').maxLength = 32
-  $('#type').value = story.chat.type
-  $('#type').onchange = (e) => {
-    if (e.target.value === 'group') {
-      story.chat = { type: 'group', name: 'Team chat' }
-      tabs()
+  if (!isAI(story.platform)) {
+    $('#name').oninput = (e) => {
+      story.chat.name = e.target.value
+      if (story.chat.type === 'direct') {
+        const id = other()
+        story.people[id].name = e.target.value.slice(0, 32)
+        rows()
+      }
       refresh()
-    } else {
-      e.target.value = 'group'
-      const people = Object.keys(story.people).filter((id) => id !== 'me')
-      if (people.length === 1) return direct(people[0])
-      modal(
-        'Switch to a direct chat',
-        `<p>Keep your messages and one other person’s messages. You can restore the current group from Story tools.</p><label>Chat with<select id="partner">${people.map((id) => `<option value="${id}">${html(story.people[id].name)}</option>`).join('')}</select></label><button class="primary" id="convert">Create direct chat</button>`,
-      )
-      $('#convert').onclick = () => {
-        direct($('#partner').value)
-        dialog.close()
+    }
+    if (story.chat.type === 'direct') $('#name').maxLength = 32
+    $('#type').value = story.chat.type
+    $('#type').onchange = (e) => {
+      if (e.target.value === 'group') {
+        story.chat = { type: 'group', name: 'Team chat' }
+        tabs()
+        refresh()
+      } else {
+        e.target.value = 'group'
+        const people = Object.keys(story.people).filter((id) => id !== 'me')
+        if (people.length === 1) return direct(people[0])
+        modal(
+          'Switch to a direct chat',
+          `<p>Keep your messages and one other person’s messages. You can restore the current group from Story tools.</p><label>Chat with<select id="partner">${people.map((id) => `<option value="${id}">${html(story.people[id].name)}</option>`).join('')}</select></label><button class="primary" id="convert">Create direct chat</button>`,
+        )
+        $('#convert').onclick = () => {
+          direct($('#partner').value)
+          dialog.close()
+        }
       }
     }
   }
@@ -532,7 +593,7 @@ function edit(i) {
     refresh(i)
     pos = Math.min(
       plan.duration,
-      plan.items[i].at +
+      plan.items[i].complete +
         Math.max(0.65, ...plan.items[i].reactions.map((r) => r.afterMs / 1000 + 0.35)) / settings.speed,
     )
     paint()
@@ -541,6 +602,16 @@ function edit(i) {
     $('#' + mode).onclick = () => commit(mode)
 }
 function people() {
+  if (isAI(story.platform)) {
+    editor.innerHTML = `<div class="subpage"><h2>People</h2><p>One-on-one chat with ${platforms[story.platform]}. You write the prompts and replies in Conversation.</p>
+   <div class="person"><label>Your name · Me<input id="yourName" maxlength="32" value="${html(story.people.me.name)}"></label></div>
+   <div class="person">${logo(story.platform)}<h3>${platforms[story.platform]}</h3></div></div>`
+    $('#yourName').oninput = (e) => {
+      story.people.me.name = e.target.value
+      refresh()
+    }
+    return
+  }
   const group = story.chat.type === 'group'
   editor.innerHTML = `<div class="subpage"><h2>People</h2><p>Only Me types on screen. Tap an avatar to add a photo.</p>
  ${Object.entries(story.people)
@@ -648,9 +719,11 @@ function playback() {
     ['receipts', 'Read receipts', 'Show delivery and read indicators in supported styles.'],
     ['roles', 'Show job titles', 'Include roles beside names in group chats.'],
   ]
+  if (isAI(story.platform)) toggles.splice(2)
   editor.innerHTML = `<div class="subpage"><h2>Playback</h2><p>Adjust the video speed below the preview. Clock times are only labels.</p>
- <label class="setting"><span>Typing speed<small id="rate">${settings.keySpeed} characters per second</small></span><input id="rateInput" type="range" min="6" max="26" value="${settings.keySpeed}"></label>
+ <label class="size-setting">Video size<select id="videoSize"></select></label>\n <label class="setting"><span>Typing speed<small id="rate">${settings.keySpeed} characters per second</small></span><input id="rateInput" type="range" min="6" max="26" value="${settings.keySpeed}"></label>
  ${toggles.map(([id, name, desc]) => `<label class="setting"><span>${name}<small>${desc}</small></span><input type="checkbox" data-setting="${id}" ${settings[id] ? 'checked' : ''}></label>`).join('')}</div>`
+  wireSize($('#videoSize'))
   $('#rateInput').oninput = (e) => {
     settings.keySpeed = +e.target.value
     $('#rate').textContent = settings.keySpeed + ' characters per second'
@@ -684,7 +757,13 @@ $$('[data-tab]').forEach(
       tabs()
     }),
 )
+function example() {
+  return isAI(story.platform)
+    ? aiStory(story.platform, aiSample)
+    : { ...sample, platform: story.platform }
+}
 function load(s) {
+  if (isAI(s.platform) !== isAI(story.platform)) alternate = story
   lastStory = structuredClone(story)
   story = structuredClone(s)
   activeTab = 'story'
@@ -713,8 +792,12 @@ function tools() {
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 30000)
   }
-  $('#try').onclick = () => load(sample)
-  $('#clear').onclick = () => load({ ...story, messages: [{ time: '09:15', from: other(), text: '' }] })
+  $('#try').onclick = () => load(example())
+  $('#clear').onclick = () =>
+    load({
+      ...story,
+      messages: [{ time: '09:15', from: isAI(story.platform) ? 'me' : other(), text: '' }],
+    })
   if (lastStory) $('#undo').onclick = () => load(lastStory)
 }
 $('#templates').onclick = () =>
@@ -722,7 +805,8 @@ $('#templates').onclick = () =>
     'Write a story with AI',
     `<p>Give the prompt file to any AI along with your topic. Ask for a single JSON story. Paste the result into Import JSON.</p>
  <a class="button primary" href="/ChatLoop-AI-Template.md" download>${icon('download')}Download AI template</a>
- <a class="button" href="/ChatLoop-Sample.json" download>${icon('file-json')}Download example JSON</a>
+ <a class="button" href="/ChatLoop-Sample.json" download>${icon('file-json')}Download group chat JSON</a>
+ <a class="button" href="/ChatLoop-AI-Sample.json" download>${icon('file-json')}Download AI chat JSON</a>
  <p>Only messages from <strong>me</strong> are typed. Open a message’s ••• menu to set a draft, pause or emoji reaction.</p>`,
   )
 $('#import').onclick = () => {
@@ -737,7 +821,7 @@ $('#import').onclick = () => {
     if (file.size > 5000000) return problem('Choose a JSON file smaller than 5 MB.')
     $('#json').value = await file.text()
   }
-  $('#demo').onclick = () => ($('#json').value = JSON.stringify(sample, null, 2))
+  $('#demo').onclick = () => ($('#json').value = JSON.stringify(example(), null, 2))
   $('#load').onclick = () => {
     try {
       const s = parseStory($('#json').value)
@@ -762,7 +846,7 @@ $('#export').onclick = async () => {
   busy = true
   modal(
     'Exporting video',
-    `<p>1080 × 1920 · 30 fps · MP4</p><progress max="1" value="0"></progress><p id="progress">Preparing the encoder… Keep this tab open.</p><button id="cancel">Cancel export</button>`,
+    `<p>${pixels()} · 30 fps · MP4</p><progress max="1" value="0"></progress><p id="progress">Preparing the encoder… Keep this tab open.</p><button id="cancel">Cancel export</button>`,
   )
   $('#cancel').onclick = $('#close').onclick = () => {
     abort.abort()
@@ -787,7 +871,7 @@ $('#export').onclick = async () => {
     downloadUrl = URL.createObjectURL(blob)
     modal(
       'Your video is ready',
-      `<p>1080 × 1920 · MP4 · ${(blob.size / 1e6).toFixed(1)} MB</p><video controls playsinline style="max-height:48dvh;width:100%" src="${downloadUrl}"></video><a class="button primary" download="ChatLoop.mp4" href="${downloadUrl}">${icon('download')}Download MP4</a>`,
+      `<p>${pixels()} · MP4 · ${(blob.size / 1e6).toFixed(1)} MB</p><video controls playsinline style="max-height:48dvh;width:100%" src="${downloadUrl}"></video><a class="button primary" download="ChatLoop.mp4" href="${downloadUrl}">${icon('download')}Download MP4</a>`,
     )
   } catch (err) {
     if (abort.signal.aborted) dialog.close()

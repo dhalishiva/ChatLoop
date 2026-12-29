@@ -3,9 +3,12 @@ export const platforms = {
   google_chat: 'Google Chat',
   whatsapp: 'WhatsApp',
   slack: 'Slack',
+  chatgpt: 'ChatGPT',
+  claude: 'Claude',
 }
 export const colors = ['#beadff', '#83ddca', '#ffba94', '#94c8ff', '#ffabce', '#f3d486']
 export const defaults = {
+  format: 'portrait',
   speed: 1,
   sound: true,
   dark: false,
@@ -13,6 +16,26 @@ export const defaults = {
   roles: true,
   receipts: true,
   keySpeed: 15,
+}
+export const isAI = (platform) => platform === 'chatgpt' || platform === 'claude'
+export const formats = {
+  portrait: { label: '9:16 · Portrait', width: 1080, height: 1920 },
+  tall: { label: '4:5 · Feed', width: 1080, height: 1350 },
+  square: { label: '1:1 · Square', width: 1080, height: 1080 },
+  landscape: { label: '16:9 · Landscape', width: 1920, height: 1080 },
+  portraitHD: { label: '9:16 · Portrait', width: 720, height: 1280 },
+  landscapeHD: { label: '16:9 · Landscape', width: 1280, height: 720 },
+}
+export function videoSize(settings) {
+  return Object.hasOwn(formats, settings.format) ? formats[settings.format] : formats.portrait
+}
+export function aiStory(platform, previous) {
+  const name = platforms[platform]
+  const chat = structuredClone(previous)
+  chat.platform = platform
+  chat.chat = { type: 'direct', name }
+  chat.people.ai = { name, color: platform === 'claude' ? '#ffa780' : '#7bdcc1' }
+  return chat
 }
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 export function chars(s) {
@@ -60,6 +83,16 @@ export function validate(s) {
   )
   assert(object(s.people) && Object.hasOwn(s.people, 'me'), 'Include a participant with the key “me”.')
   const ids = Object.keys(s.people)
+  if (isAI(s.platform)) {
+    assert(
+      s.chat.type === 'direct' && ids.length === 2 && ids.includes('ai'),
+      'ChatGPT and Claude require a direct chat with exactly “me” and “ai”.',
+    )
+    assert(
+      s.people.ai?.name === platforms[s.platform],
+      'Set the AI participant name to ' + platforms[s.platform] + '.',
+    )
+  }
   assert(ids.length >= 2 && ids.length <= 24, 'Include 2 to 24 people.')
   assert(
     s.chat.type === 'group' || ids.length === 2,
@@ -128,7 +161,9 @@ export function timeline(story, settings = defaults) {
   const sounds = [],
     speed = settings.speed,
     tap = (t, kind) => sounds.push({ t: t / speed, kind })
-  const intro = settings.intro && story.messages[0]?.from !== 'me' && story.messages.length ? 2.3 : 0
+  const ai = isAI(story.platform)
+  const intro =
+    !ai && settings.intro && story.messages[0]?.from !== 'me' && story.messages.length ? 2.3 : 0
   if (intro) tap(0.05, 'ping')
   let cursor = intro,
     last = 0
@@ -137,6 +172,7 @@ export function timeline(story, settings = defaults) {
       steps = []
     let t = cursor + (msg.pauseMs ?? (index ? 350 : 0)) / 1000
     const start = t
+    let reveal = 0
     if (self) {
       t += 0.28
       const enter = (text) => {
@@ -164,17 +200,35 @@ export function timeline(story, settings = defaults) {
       t += 0.28
       tap(t, 'send')
     } else {
-      if (index) t += 0.62
-      if (index || !intro) tap(t + 0.035, index ? 'receive' : 'ping')
+      if (ai) {
+        t += 0.72
+        reveal = Math.max(0.35, chars(msg.text).length / 36)
+      } else if (index) t += 0.62
+      if (!ai && (index || !intro)) tap(t + 0.035, index ? 'receive' : 'ping')
     }
     const reactions = (msg.reactions || []).map((r) => {
-      const at = t + r.afterMs / 1000
+      const at = t + reveal + r.afterMs / 1000
       tap(at, 'pop')
       last = Math.max(last, at + 0.95)
       return { ...r, at: at / speed }
     })
-    cursor = t + Math.max(self ? 0.94 : 1.14, chars(msg.text).length * (self ? 0.027 : 0.049))
-    return { msg, self, index, start: start / speed, at: t / speed, steps, reactions }
+    cursor =
+      t +
+      Math.max(
+        reveal ? reveal + 1 : 0,
+        chars(msg.text).length * (self ? 0.027 : 0.049),
+        self ? 0.94 : 1.14,
+      )
+    return {
+      msg,
+      self,
+      index,
+      start: start / speed,
+      at: t / speed,
+      complete: (t + reveal) / speed,
+      steps,
+      reactions,
+    }
   })
   return {
     items,

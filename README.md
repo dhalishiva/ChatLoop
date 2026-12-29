@@ -1,15 +1,30 @@
 # ChatLoop
 
-Make a vertical video of a fictional conversation. The editor, preview, audio synthesis, and MP4 encoder all run in the browser. The production build consists of static files. It uses no API keys, servers for rendering, database, accounts or chat integrations.
+Make a video of a fictional conversation. The editor, preview, audio synthesis, and MP4 encoder all run in the browser. The production build consists of static files. It uses no API keys, servers for rendering, database, accounts or chat integrations.
 
 ## Create a short
 
 1. Press Play on the sample to see the full exchange. The initial still shows a typing moment. Drag the timeline to start from a particular point.
-2. Choose Teams, Google Chat, WhatsApp or Slack. Change the group name or switch to a direct chat. These are independent visual interpretations of the apps.
+2. Choose Teams, Google Chat, WhatsApp, Slack, ChatGPT or Claude. Change the group name or switch to a direct chat. These are independent visual interpretations of the apps.
 3. In People, edit names, roles, colours or avatars. The participant with ID `me` owns the phone. Only this participant types and sends on screen. Other participants appear as incoming messages.
 4. Edit messages inline. Use the avatar to jump to a message. The three-dot menu handles pauses, reactions, duplicate, delete, reordering and an optional draft typed and deleted before a reply.
 5. Try a dark chat or lock screen in Playback. Preview speed and sound controls also affect the export. The opening notification requires an incoming first message.
-6. Choose Export video and keep the tab open. Download the resulting MP4 when it is ready.
+6. Choose a size next to Preview or in Playback. Choose Export video and keep the tab open. Download the resulting MP4 when it is ready.
+
+## Assistant conversations
+
+ChatGPT and Claude are scripted styles. You write both sides and only your prompts animate on the keyboard. The assistant replies progressively, with no external AI request. The chat type is locked to direct and the two sender keys are `me` and `ai`. Switch between the two assistants to reuse your script. Your regular conversation and assistant script are saved separately in this browser. See the [assistant example](public/ChatLoop-AI-Sample.json).
+
+## Video sizes
+
+The same layout and resolution are used for preview and MP4. Message lines reflow and the keyboard adapts to the frame. The default stays at 1080 × 1920 for existing drafts.
+
+| Format | Resolution options |
+| --- | --- |
+| 9:16 portrait | 1080 × 1920 or 720 × 1280 |
+| 4:5 feed | 1080 × 1350 |
+| 1:1 square | 1080 × 1080 |
+| 16:9 landscape | 1920 × 1080 or 1280 × 720 |
 
 ## AI and JSON
 

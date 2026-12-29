@@ -10,7 +10,12 @@ import {
   chars,
   nextTime,
   platforms,
+  isAI,
+  aiStory,
+  formats,
+  videoSize,
 } from '../src/model.js'
+const assistantSample = () => JSON.parse(readFileSync('src/ai-sample.json'))
 const sample = () => JSON.parse(readFileSync('src/sample.json'))
 test('bundled story, AI prompt and download agree', () => {
   const s = validate(sample())
@@ -24,7 +29,9 @@ test('bundled story, AI prompt and download agree', () => {
 })
 test('only the viewer types, erasing the draft before sending', () => {
   for (const platform of Object.keys(platforms)) {
-    const story = validate({ ...sample(), platform })
+    const story = validate(
+      isAI(platform) ? aiStory(platform, assistantSample()) : { ...sample(), platform },
+    )
     const plan = timeline(story)
     assert.ok(plan.duration > 15 && plan.duration < 35)
     for (const item of plan.items) {
@@ -77,5 +84,48 @@ test('invalid JSON structure, times, people, drafts and reactions are rejected',
     const s = sample()
     corrupt(s)
     assert.throws(() => validate(s))
+  }
+})
+
+test('AI styles are always direct, even on JSON import', () => {
+  const s = assistantSample()
+  assert.deepEqual(parseStory(readFileSync('public/ChatLoop-AI-Sample.json', 'utf8')), s)
+  for (const platform of ['chatgpt', 'claude']) {
+    const story = aiStory(platform, s)
+    assert.equal(validate(story).chat.type, 'direct')
+    assert.deepEqual(story.messages, s.messages)
+    assert.throws(() => validate({ ...story, chat: { ...story.chat, type: 'group' } }), /direct chat/)
+    assert.throws(() => validate({ ...story, people: { ...story.people, guest: { name: 'Guest' } } }))
+    assert.throws(() =>
+      validate({ ...story, people: { me: { name: 'You' }, guest: { name: 'Guest' } } }),
+    )
+    assert.throws(() =>
+      validate({ ...story, messages: [story.messages[0], { ...story.messages[1], draft: 'oops' }] }),
+    )
+  }
+})
+test('assistant text streams without keyboard events, then reactions appear', () => {
+  const s = assistantSample()
+  s.messages[1].reactions = [{ by: 'me', emoji: '👏', afterMs: 500 }]
+  const plan = timeline(s, { ...defaults, speed: 2, intro: true })
+  const reply = plan.items[1]
+  assert.equal(plan.intro, 0)
+  assert.equal(reply.steps.length, 0)
+  assert(reply.complete > reply.at)
+  assert(reply.complete < plan.items[2].start)
+  assert.equal(reply.reactions[0].at, reply.complete + 0.25)
+  assert(!plan.sounds.some((e) => e.t >= reply.start && e.t < reply.complete))
+})
+test('all output dimensions are even, with portrait as the existing draft default', () => {
+  assert.deepEqual(videoSize({}), formats.portrait)
+  assert.deepEqual(videoSize({ format: 'missing' }), formats.portrait)
+  assert.deepEqual(
+    Object.values(formats).map((f) => f.width + 'x' + f.height),
+    ['1080x1920', '1080x1350', '1080x1080', '1920x1080', '720x1280', '1280x720'],
+  )
+  for (const format of Object.keys(formats)) {
+    const f = videoSize({ format })
+    assert.equal((f.width % 2) + (f.height % 2), 0)
+    assert.equal(timeline(sample(), { ...defaults, format }).duration, timeline(sample()).duration)
   }
 })

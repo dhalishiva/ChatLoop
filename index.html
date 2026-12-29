@@ -7,7 +7,7 @@
     <title>ChatLoop — Chat video studio</title>
     <meta
       name="description"
-      content="Create animated chat videos with a live phone preview. Write a conversation or import a story and download a vertical MP4. Runs in your browser."
+      content="Create animated chat videos with a live phone preview. Write a conversation or import a story and download an MP4. Runs in your browser."
     />
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/src/style.css" />
@@ -43,7 +43,7 @@
       <section class="preview panel" id="preview">
         <div class="prevhead">
           <h2>Preview</h2>
-          <span class="resolution">9:16 <b>·</b> 1080p</span>
+          <select id="format" aria-label="Video size" title="Video size"></select>
           <div class="spacer"></div>
           <button class="bare" id="expand" aria-label="Expand preview" title="Expand preview">
             <i data-lucide="maximize-2"></i>

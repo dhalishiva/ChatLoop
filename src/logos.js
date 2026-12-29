@@ -1,4 +1,27 @@
+// Reuse the same vector marks for the style selector and video.
+export const claudeMark = Array.from({ length: 12 }, (_, i) => {
+  const a = (i * Math.PI) / 6 + 0.13,
+    r = 12 + (i % 3)
+  return [a, r]
+})
 const paths = {
+  claude: claudeMark
+    .map(
+      ([a, r]) =>
+        '<path stroke="#e18358" stroke-linecap="round" stroke-width="2.8" d="M15 15L' +
+        (15 + r * Math.cos(a)) +
+        ' ' +
+        (15 + r * Math.sin(a)) +
+        '"/>',
+    )
+    .join(''),
+  chatgpt: Array.from(
+    { length: 6 },
+    (_, i) =>
+      '<path fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" transform="rotate(' +
+      i * 60 +
+      ',15,15)" d="M15 10.6l-5.8 3.35V8.1a6.2 6.2 0 0 1 11.75-2.75"/>',
+  ).join(''),
   teams:
     '<circle cx="23" cy="7" r="4" fill="#5052a7"/><rect x="19" y="12" width="10" height="13" rx="4" fill="#5052a7"/><circle cx="15" cy="6" r="5" fill="#9096ff"/><path d="M7 12H23V21A8 8 0 0 1 7 21Z" fill="#7b83ec"/><rect y="7" width="17" height="17" rx="2" fill="#5559c9"/><path d="M4 11 H13M8.5 11V21" stroke="white" stroke-width="2.4"/>',
   google_chat:

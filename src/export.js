@@ -1,3 +1,4 @@
+import { videoSize } from './model.js'
 import {
   Output,
   BufferTarget,
@@ -12,14 +13,15 @@ import { soundtrack } from './audio'
 
 export async function encode({ story, settings, plan, photos }, progress, signal) {
   const canvas = document.createElement('canvas')
-  canvas.width = 1080
-  canvas.height = 1920
+  const { width, height } = videoSize(settings)
+  canvas.width = width
+  canvas.height = height
   const fps = 30,
     frames = Math.ceil(plan.duration * fps),
-    bitrate = 6_000_000
-  if (!(await canEncodeVideo('avc', { width: 1080, height: 1920, bitrate, frameRate: fps }))) {
+    bitrate = width * height < 1_000_000 ? 3_500_000 : 6_000_000
+  if (!(await canEncodeVideo('avc', { width, height, bitrate, frameRate: fps }))) {
     throw Error(
-      'This browser cannot encode 1080p H.264. Try a current version of Chrome, Edge or Safari with hardware acceleration enabled.',
+      'This browser cannot encode H.264 at this size. Select a 720p preset or change browsers. Try a current version of Chrome, Edge or Safari with hardware acceleration enabled.',
     )
   }
   if (
